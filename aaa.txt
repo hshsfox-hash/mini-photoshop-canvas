@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mini Photoshop Canvas — Simple</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&family=Times+New+Roman:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+
+<style>
+  :root { --ui-bg:#0f172a; --panel:#0b1220; --accent:#2563eb; --muted:#e5e7eb; }
+  body{ margin:0; font-family:Roboto, Arial, sans-serif; background:#0b1220; color:var(--muted); }
+  header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:linear-gradient(90deg,#061022,#0b1220);}
+  header h1{margin:0;font-size:16px;color:#fff}
+  .container{display:flex;gap:12px;padding:12px;height:calc(100vh - 64px);}
+  .left{width:76%;display:flex;justify-content:center;align-items:center;}
+  .canvas-wrap{background:#fff;padding:8px;border-radius:6px;box-shadow:0 8px 30px rgba(0,0,0,.6);}
+  canvas{display:block;border:1px solid #ddd;background:#fff}
+  .right{width:24%;min-width:280px;background:linear-gradient(180deg,#071026,#0b1220);border-left:1px solid rgba(255,255,255,.03);padding:12px;border-radius:6px;overflow:auto}
+  .panel{margin-bottom:12px;padding:8px;border-radius:8px;background:rgba(255,255,255,.02)}
+  label{display:block;font-size:12px;color:#9ca3af;margin-bottom:6px}
+  input[type=file], select, input[type=color], input[type=range], input[type=text], textarea, button {
+    width:100%; padding:8px;border-radius:6px;border:1px solid rgba(255,255,255,.06);background:transparent;color:var(--muted);
+  }
+  button{cursor:pointer;background:var(--accent);border:0;color:#fff;padding:8px 10px;margin-top:6px}
+  .row{display:flex;gap:8px}
+  .row > *{flex:1}
+  .small{padding:6px;font-size:13px}
+  .hint{font-size:12px;color:#94a3b8;margin-top:6px}
+  .footer{padding:10px;color:#94a3b8;text-align:center;font-size:12px}
+  .tools{display:flex;flex-wrap:wrap;gap:8px}
+  .tools button{background:#111827;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,.04); color:var(--muted)}
+  .tools button.active{outline:2px solid #334155}
+</style>
+</head>
+<body>
+  <header>
+    <h1>Mini Photoshop Canvas — Free (drag / rotate / resize / export)</h1>
+    <div style="margin-left:auto;font-size:13px;color:#94a3b8">Mẹo: chọn object → kéo / xoay / phóng to</div>
+  </header>
+
+  <div class="container">
+    <div class="left">
+      <div class="canvas-wrap" id="stageWrap">
+        <!-- Fabric canvas sẽ tạo trong #c -->
+        <canvas id="c" width="1240" height="1754"></canvas> <!-- A4 ~ 1240x1754 @72dpi -->
+      </div>
+    </div>
+
+    <aside class="right">
+      <div class="panel">
+        <label>Ảnh nền (Upload)</label>
+        <input id="bgUpload" type="file" accept="image/*" />
+        <div class="hint">Tải ảnh nền giấy (ví dụ: hoa văn vàng trắng).</div>
+      </div>
+
+      <div class="panel">
+        <label>Thêm nội dung</label>
+        <div class="row">
+          <button id="addText" class="small">+ Thêm chữ</button>
+          <button id="addImage" class="small">+ Thêm ảnh</button>
+        </div>
+        <input id="imageUpload" type="file" accept="image/*" style="display:none">
+      </div>
+
+      <div class="panel">
+        <label>Thuộc tính (chọn 1 object trên canvas)</label>
+        <input id="txtContent" type="text" placeholder="Nội dung..." />
+        <div class="row" style="margin-top:6px">
+          <select id="fontSelect">
+            <option value="Times New Roman">Times New Roman</option>
+            <option value="Roboto">Roboto</option>
+            <option value="Arial">Arial</option>
+          </select>
+          <input id="fontSize" type="number" min="6" max="200" value="28" />
+        </div>
+        <div class="row" style="margin-top:6px">
+          <input id="fontColor" type="color" value="#000000" />
+          <select id="fontWeight"><option value="normal">Normal</option><option value="bold">Bold</option></select>
+        </div>
+        <div style="margin-top:6px" class="row">
+          <button id="toFront" class="small">Lên trên</button>
+          <button id="toBack" class="small">Xuống dưới</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button id="flipH" class="small">Lật ngang</button>
+          <button id="flipV" class="small">Lật dọc</button>
+        </div>
+        <div style="margin-top:6px" class="row">
+          <button id="delete" class="small">Xóa</button>
+          <button id="duplicate" class="small">Nhân bản</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <label>Layer / Snap / Thao tác</label>
+        <div class="tools" style="margin-bottom:8px">
+          <button id="selectBtn">Chọn</button>
+          <button id="moveBtn">Di chuyển</button>
+          <button id="rotateBtn">Xoay</button>
+          <button id="scaleBtn">Tỉ lệ</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="fitBg" class="small">Fit BG</button>
+          <button id="clearAll" class="small" style="background:#7f1d1d">Xóa toàn bộ</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <label>Watermark & Export</label>
+        <div class="row">
+          <select id="wmToggle">
+            <option value="on">Watermark: ON</option>
+            <option value="off">Watermark: OFF</option>
+          </select>
+          <input id="wmText" type="text" value="DEMO - KHÔNG CÓ GIÁ TRỊ PHÁP LÝ" />
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="exportPNG" class="small">Xuất PNG</button>
+          <button id="exportPDF" class="small">Xuất PDF</button>
+        </div>
+        <div class="hint">PNG sẽ giữ độ phân giải canvas; PDF tạo một trang A4.</div>
+      </div>
+
+      <div class="footer">Công cụ chỉ dùng nội bộ / mockup. Không dùng để làm giả giấy tờ.</div>
+    </aside>
+  </div>
+
+  <!-- Thư viện fabric.js + jspdf -->
+  <script src="https://cdn.jsdelivr.net/npm/fabric@5.3.0/dist/fabric.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+  <script>
+    // Khởi tạo fabric canvas
+    const canvas = new fabric.Canvas('c', { selection: true, preserveObjectStacking: true });
+    canvas.setBackgroundColor('#ffffff', canvas.renderAll.bind(canvas));
+
+    // Tạo watermark object (ẩn/hiện theo WM toggle)
+    let watermark = new fabric.Text('', {
+      left: canvas.width/2, top: canvas.height/2,
+      originX:'center', originY:'center',
+      fontSize:48, selectable:false, opacity:0.25, angle:-22, fontFamily:'Times New Roman', fill:'#666'
+    });
+    watermark.visible = false;
+    canvas.add(watermark);
+    canvas.sendToBack(watermark);
+
+    // Helpers
+    function dataURLtoFile(dataurl, filename) {
+      const arr = dataurl.split(','), mime = arr[0].match(/:(.*?);/)[1];
+      const bstr = atob(arr[1]), n = bstr.length, u8arr = new Uint8Array(n);
+      while(n--) u8arr[n] = bstr.charCodeAt(n);
+      return new File([u8arr], filename, {type:mime});
+    }
+
+    // Upload background
+    document.getElementById('bgUpload').addEventListener('change', e=>{
+      const f = e.target.files[0]; if(!f) return;
+      const reader = new FileReader();
+      reader.onload = function(ev){
+        fabric.Image.fromURL(ev.target.result, img=>{
+          // fit to canvas
+          const scaleX = canvas.width / img.width;
+          const scaleY = canvas.height / img.height;
+          const scale = Math.max(scaleX, scaleY); // cover
+          img.set({ left:0, top:0, originX:'left', originY:'top', selectable:false });
+          img.scaleToWidth(canvas.width);
+          img.scaleToHeight(canvas.height);
+          canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas));
+        }, { crossOrigin:'anonymous' });
+      };
+      reader.readAsDataURL(f);
+    });
+
+    // Add text
+    document.getElementById('addText').addEventListener('click', ()=>{
+      const t = new fabric.Textbox('Nhập nội dung', {
+        left: 80, top: 80, width: 500, fontSize: 28, fontFamily: 'Times New Roman', fill:'#000', editable:true
+      });
+      canvas.add(t).setActiveObject(t);
+      canvas.requestRenderAll();
+    });
+
+    // Add image
+    document.getElementById('addImage').addEventListener('click', ()=> document.getElementById('imageUpload').click());
+    document.getElementById('imageUpload').addEventListener('change', e=>{
+      const f = e.target.files[0]; if(!f) return;
+      const reader = new FileReader();
+      reader.onload = ev=>{
+        fabric.Image.fromURL(ev.target.result, img=>{
+          img.set({ left:60, top:60, scaleX:0.5, scaleY:0.5 });
+          canvas.add(img).setActiveObject(img);
+        }, { crossOrigin:'anonymous' });
+      };
+      reader.readAsDataURL(f);
+    });
+
+    // Sync properties when selection changes
+    function syncPanelWithSelection(){
+      const obj = canvas.getActiveObject();
+      const txtEl = document.getElementById('txtContent');
+      if(!obj || obj===watermark){ txtEl.value=''; return; }
+      if(obj.type==='textbox' || obj.type==='i-text' || obj.type==='text') {
+        txtEl.value = obj.text || obj.textbox || '';
+      } else txtEl.value = '';
+      document.getElementById('fontSelect').value = obj.fontFamily || 'Times New Roman';
+      document.getElementById('fontSize').value = Math.round(obj.fontSize || 28);
+      document.getElementById('fontColor').value = obj.fill ? obj.fill : '#000000';
+      document.getElementById('fontWeight').value = obj.fontWeight || 'normal';
+    }
+    canvas.on('selection:created', syncPanelWithSelection);
+    canvas.on('selection:updated', syncPanelWithSelection);
+    canvas.on('selection:cleared', syncPanelWithSelection);
+
+    // Panel controls bind
+    document.getElementById('txtContent').addEventListener('input', e=>{
+      const obj = canvas.getActiveObject();
+      if(!obj) return;
+      if(obj.type==='textbox' || obj.type==='i-text' || obj.type==='text') {
+        obj.text = e.target.value; obj.setCoords(); canvas.requestRenderAll();
+      }
+    });
+    document.getElementById('fontSelect').addEventListener('change', e=>{
+      const obj = canvas.getActiveObject(); if(!obj) return;
+      obj.set('fontFamily', e.target.value); canvas.requestRenderAll();
+    });
+    document.getElementById('fontSize').addEventListener('change', e=>{
+      const obj = canvas.getActiveObject(); if(!obj) return;
+      obj.set('fontSize', parseInt(e.target.value)); canvas.requestRenderAll();
+    });
+    document.getElementById('fontColor').addEventListener('change', e=>{
+      const obj = canvas.getActiveObject(); if(!obj) return;
+      obj.set('fill', e.target.value); canvas.requestRenderAll();
+    });
+    document.getElementById('fontWeight').addEventListener('change', e=>{
+      const obj = canvas.getActiveObject(); if(!obj) return;
+      obj.set('fontWeight', e.target.value); canvas.requestRenderAll();
+    });
+
+    // Order / flip / delete / duplicate
+    document.getElementById('toFront').addEventListener('click', ()=>{
+      const obj = canvas.getActiveObject(); if(!obj) return; canvas.bringToFront(obj); canvas.requestRenderAll();
+    });
+    document.getElementById('toBack').addEventListener('click', ()=>{
+      const obj = canvas.getActiveObject(); if(!obj) return; canvas.sendToBack(obj); canvas.requestRenderAll();
+    });
+    document.getElementById('flipH').addEventListener('click', ()=> {
+      const obj = canvas.getActiveObject(); if(!obj) return;
+      obj.toggle('flipX'); canvas.requestRenderAll();
+    });
+    document.getElementById('flipV').addEventListener('click', ()=> {
+      const obj = canvas.getActiveObject(); if(!obj) return;
+      obj.toggle('flipY'); canvas.requestRenderAll();
+    });
+    document.getElementById('delete').addEventListener('click', ()=> {
+      const obj = canvas.getActiveObject(); if(!obj) return;
+      canvas.remove(obj); canvas.requestRenderAll();
+    });
+    document.getElementById('duplicate').addEventListener('click', ()=> {
+      const obj = canvas.getActiveObject(); if(!obj) return;
+      obj.clone(cloned => {
+        cloned.set({ left: obj.left + 10, top: obj.top + 10 });
+        canvas.add(cloned);
+        canvas.setActiveObject(cloned);
+      });
+    });
+
+    // Tools (select / move / rotate / scale)
+    const selectBtn = document.getElementById('selectBtn');
+    const moveBtn = document.getElementById('moveBtn');
+    const rotateBtn = document.getElementById('rotateBtn');
+    const scaleBtn = document.getElementById('scaleBtn');
+    function clearTools(){ [selectBtn,moveBtn,rotateBtn,scaleBtn].forEach(b=>b.classList.remove('active')); canvas.isDrawingMode = false;}
+    selectBtn.onclick = ()=> { clearTools(); selectBtn.classList.add('active'); canvas.selection = true; }
+    moveBtn.onclick = ()=> { clearTools(); moveBtn.classList.add('active'); canvas.forEachObject(o=>o.selectable=true); canvas.selection=true; }
+    rotateBtn.onclick = ()=> { clearTools(); rotateBtn.classList.add('active'); canvas.forEachObject(o=>o.hasControls=true); canvas.selection=true; }
+    scaleBtn.onclick = ()=> { clearTools(); scaleBtn.classList.add('active'); canvas.forEachObject(o=>o.hasControls=true); canvas.selection=true; }
+
+    // Fit BG
+    document.getElementById('fitBg').addEventListener('click', ()=>{
+      const bg = canvas.backgroundImage;
+      if(!bg) return alert('Chưa có ảnh nền.');
+      bg.scaleToWidth(canvas.width);
+      bg.scaleToHeight(canvas.height);
+      canvas.requestRenderAll();
+    });
+
+    // Clear all objects (giữ watermark)
+    document.getElementById('clearAll').addEventListener('click', ()=>{
+      if(!confirm('Xóa tất cả các object trên canvas?')) return;
+      canvas.getObjects().forEach(o=> { if(o!==watermark) canvas.remove(o); });
+      canvas.requestRenderAll();
+    });
+
+    // Watermark toggle
+    document.getElementById('wmToggle').addEventListener('change', e=>{
+      const v = e.target.value;
+      watermark.visible = (v==='on');
+      watermark.set('text', document.getElementById('wmText').value);
+      canvas.requestRenderAll();
+    });
+    document.getElementById('wmText').addEventListener('input', e=>{
+      watermark.set('text', e.target.value);
+      canvas.requestRenderAll();
+    });
+
+    // Export PNG
+    document.getElementById('exportPNG').addEventListener('click', ()=>{
+      // temporarily ensure watermark drawn above background but below other objects? We keep current stacking.
+      // set background white if absent
+      canvas.discardActiveObject();
+      canvas.renderAll();
+      const dataURL = canvas.toDataURL({ format:'png', multiplier:2 });
+      // download
+      const link = document.createElement('a');
+      link.href = dataURL;
+      link.download = 'canvas-export.png';
+      link.click();
+    });
+
+    // Export PDF (A4)
+    document.getElementById('exportPDF').addEventListener('click', async ()=>{
+      const { jsPDF } = window.jspdf;
+      canvas.discardActiveObject(); canvas.renderAll();
+      // create image at higher res
+      const imgData = canvas.toDataURL({ format:'png', multiplier:2 });
+      // A4 dimensions in mm
+      const pdf = new jsPDF({ unit:'mm', format:'a4', orientation: 'portrait' });
+      // calculate width/height to fit A4 (210x297mm)
+      // convert px dims to mm by ratio (we used 1240x1754 @ assumed 72dpi; we'll simply scale to full A4)
+      pdf.addImage(imgData, 'PNG', 0, 0, 210, 297);
+      pdf.save('canvas-a4.pdf');
+    });
+
+    // Double-click to edit text quickly
+    canvas.on('mouse:dblclick', function(opt){
+      const obj = opt.target;
+      if(!obj) return;
+      if(obj.type==='textbox' || obj.type==='i-text' || obj.type==='text'){
+        obj.enterEditing();
+        obj.selectAll();
+      }
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e)=>{
+      if(e.key === 'Delete' || (e.key==='Backspace' && e.metaKey)) {
+        const obj = canvas.getActiveObject();
+        if(obj && obj!==watermark) canvas.remove(obj);
+      }
+      if(e.ctrlKey && e.key.toLowerCase()==='d') {
+        e.preventDefault();
+        const obj = canvas.getActiveObject(); if(obj) obj.clone(cloned => { cloned.left += 12; cloned.top += 12; canvas.add(cloned); canvas.setActiveObject(cloned); });
+      }
+      if(e.ctrlKey && e.key.toLowerCase()==='z') {
+        // minimal undo is not implemented - placeholder
+      }
+    });
+
+    // Ensure watermark is always bottom-most background overlay but visible
+    watermark.moveTo(0);
+    watermark.set('selectable', false);
+    watermark.set('evented', false);
+    watermark.visible = true;
+
+    // Make canvas responsive (scale CSS only)
+    function fitCanvasWrap(){
+      const wrap = document.getElementById('stageWrap');
+      const ratio = canvas.width / canvas.height;
+      const maxW = wrap.clientWidth - 16;
+      const maxH = window.innerHeight - 140;
+      let w = maxW, h = Math.round(w / ratio);
+      if(h > maxH){ h = maxH; w = Math.round(h * ratio); }
+      // scale CSS
+      const el = document.getElementById('c');
+      el.style.width = w + 'px';
+      el.style.height = h + 'px';
+      // center
+      wrap.style.display = 'flex';
+      wrap.style.justifyContent = 'center';
+      wrap.style.alignItems = 'center';
+    }
+    window.addEventListener('resize', fitCanvasWrap);
+    fitCanvasWrap();
+
+    // Small initial sample text
+    const sample = new fabric.Textbox('Mẫu: thêm nội dung, kéo thả, xoay, xuất PNG/PDF', { left:80, top:120, width:600, fontSize:20, fontFamily:'Times New Roman', fill:'#000' });
+    canvas.add(sample);
+    canvas.setActiveObject(sample);
+  </script>
+</body>
+</html>
